@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Central Links</title>
+    <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
+    <link rel="stylesheet" href="assets/css/styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <div class="topbar-inner">
+          <div class="brand">
+            <button id="brandHomeBtn" type="button" class="brand-mark" title="Go to Categories">
+              CL
+            </button>
+            <div>
+              <div class="brand-row">
+                <h1 class="brand-title">Central Links</h1>
+                <span id="localSaveBadge" class="badge badge-ok hidden">
+                  LOCAL SAVED
+                </span>
+                <span id="unpushedBadge" class="badge badge-warn hidden">
+                  READY TO PUSH
+                </span>
+              </div>
+              <button id="repoStatusBtn" type="button" class="repo-status-btn" title="Open GitHub Settings">
+                <span id="repoStatusDot" class="status-dot dot-muted"></span>
+                <span id="repoSubtitle">Configure GitHub in Settings</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="topbar-actions">
+            <button id="openAboutBtn" type="button" class="btn btn-secondary">
+              About
+            </button>
+            <button id="openSettingsBtn" type="button" class="btn btn-secondary">
+              Settings
+            </button>
+            <button id="pushGitHubBtn" type="button" class="btn btn-primary">
+              Push to GitHub
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main class="main-container">
+        <div id="errorBanner" class="banner banner-error hidden" role="alert"></div>
+
+        <!-- Main Dashboard: Categories View -->
+        <section id="categoriesView" aria-label="Categories overview">
+          <div class="stats-grid">
+            <div class="stat-box">
+              <span class="stat-label">Categories</span>
+              <strong id="totalCategoriesCount" class="stat-value">0</strong>
+            </div>
+            <div class="stat-box">
+              <span class="stat-label">Total Links</span>
+              <strong id="totalLinksCount" class="stat-value">0</strong>
+            </div>
+            <div class="stat-box stat-box-action">
+              <div class="search-wrap">
+                <input
+                  id="categorySearchInput"
+                  type="search"
+                  class="input search-input"
+                  placeholder="Search categories... (press /)"
+                  aria-label="Search categories"
+                />
+              </div>
+              <button id="addCategoryBtn" type="button" class="btn btn-primary">
+                + Add Category
+              </button>
+            </div>
+          </div>
+
+          <div id="categoriesList" class="category-list"></div>
+        </section>
+
+        <!-- Category Detail: Links View -->
+        <section id="categoryDetailView" class="hidden" aria-label="Category links">
+          <div class="detail-top-card">
+            <div class="detail-top-left">
+              <button id="backToCategoriesBtn" type="button" class="btn btn-secondary btn-sm">
+                &larr; All Categories
+              </button>
+              <div class="detail-title-row">
+                <h2 id="detailCategoryName" class="detail-title"></h2>
+                <a
+                  id="detailCategoryFile"
+                  href="#"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="code-pill feed-link"
+                ></a>
+              </div>
+            </div>
+
+            <div class="detail-actions">
+              <button id="copyCategoryFeedBtn" type="button" class="btn btn-secondary">
+                Copy Feed URL
+              </button>
+              <button id="viewFeedBtn" type="button" class="btn btn-secondary">
+                Fetch Snippet
+              </button>
+              <button id="addLinkBtn" type="button" class="btn btn-primary">
+                + Add New
+              </button>
+            </div>
+          </div>
+
+          <div class="detail-search-row">
+            <input
+              id="linkSearchInput"
+              type="search"
+              class="input search-input"
+              placeholder="Filter links by name or URL... (press /)"
+              aria-label="Search links"
+            />
+            <span id="detailLinksCount" class="count-pill"></span>
+          </div>
+
+          <div id="linksList" class="links-list"></div>
+        </section>
+
+        <!-- About / Real-World Usage Guide View -->
+        <section id="aboutView" class="hidden" aria-label="About Central Links">
+          <div class="detail-top-card">
+            <div class="detail-top-left">
+              <button id="backFromAboutBtn" type="button" class="btn btn-secondary btn-sm">
+                &larr; Back to Dashboard
+              </button>
+              <div class="detail-title-row">
+                <h2 class="detail-title">About Central Links</h2>
+                <span class="badge badge-warn">OPEN SOURCE · MIT</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="about-stack">
+            <article class="about-card">
+              <h3 class="about-heading">What Is Central Links?</h3>
+              <p class="about-text">
+                <strong>Central Links</strong> is a database-free link &amp; category manager built with plain HTML, CSS, Vanilla JavaScript, and JSON. Instead of updating links one by one across 10 or 40 websites, you organize everything in one local dashboard and publish clean, independent JSON files to GitHub.
+              </p>
+              <p class="about-text">
+                Every category becomes its own standalone <code>.json</code> feed—so your portfolio only fetches <code>social-media.json</code>, your promo banner only fetches <code>promotions.json</code>, and your sponsor wall only fetches <code>sponsorships.json</code>.
+              </p>
+            </article>
+
+            <article class="about-card">
+              <h3 class="about-heading">How To Use It In Real Life</h3>
+              <div class="about-steps">
+                <div class="about-step">
+                  <span class="step-num">01</span>
+                  <div>
+                    <strong>Create Categories</strong>
+                    <p>Click <strong>+ Add Category</strong> and enter any name (for example <code>Social Media</code>, <code>Deals</code>, or <code>Partner Tools</code>). Nothing is hardcoded—Central Links generates a clean slug and creates <code>data/categories/&lt;slug&gt;.json</code> automatically.</p>
+                  </div>
+                </div>
+                <div class="about-step">
+                  <span class="step-num">02</span>
+                  <div>
+                    <strong>Add &amp; Order Your Links</strong>
+                    <p>Open any category and click <strong>+ Add New</strong>. Enter only <strong>Name</strong>, <strong>Logo URL or Upload</strong> (images save directly into <code>assets/logos/</code>), and <strong>Destination URL</strong>. Reorder links with <strong>Up / Down</strong> or drag-and-drop (<code>::</code>).</p>
+                  </div>
+                </div>
+                <div class="about-step">
+                  <span class="step-num">03</span>
+                  <div>
+                    <strong>Automatic Local Save</strong>
+                    <p>Every change writes immediately to <code>data/categories.json</code> and <code>data/categories/*.json</code> on your computer (<code>SAVED LOCALLY</code>). Your local JSON links work right away at <code>http://localhost:3000/data/categories/&lt;slug&gt;.json</code>.</p>
+                  </div>
+                </div>
+                <div class="about-step">
+                  <span class="step-num">04</span>
+                  <div>
+                    <strong>Sign In &amp; Push to GitHub</strong>
+                    <p>Open <strong>Settings</strong> and sign in with GitHub (OAuth or a Personal Access Token stored securely in an encrypted HTTP-only server cookie). If you cloned your repository—or pick one from the dropdown / paste any GitHub repo link—click <strong>Push to GitHub</strong> to commit all JSON files and logos in one atomic commit.</p>
+                  </div>
+                </div>
+                <div class="about-step">
+                  <span class="step-num">05</span>
+                  <div>
+                    <strong>Use the JSON Link Anywhere</strong>
+                    <p>Click <strong>Copy URL</strong> on any category card and fetch it from React, Next.js, plain HTML, or mobile apps with zero database or API keys.</p>
+                  </div>
+                </div>
+              </div>
+            </article>
+
+            <article class="about-card">
+              <h3 class="about-heading">Real Website Fetch Example</h3>
+              <pre class="code-pre">const res = await fetch(
+  "https://raw.githubusercontent.com/YOUR_USERNAME/YOUR_REPO/main/data/categories/social-media.json"
+);
+const data = await res.json();
+
+const container = document.getElementById("links");
+data.links.forEach((link) =&gt; {
+  const a = document.createElement("a");
+  a.href = link.url;
+  a.target = "_blank";
+  a.rel = "noopener noreferrer";
+  a.textContent = link.name;
+  container.appendChild(a);
+});</pre>
+            </article>
+
+            <article class="about-card about-credit">
+              <p class="about-credit-text">
+                made by faruk with hate got you man btw thank you soo much to use that
+              </p>
+            </article>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <!-- Floating Neo-Brutalist Toast -->
+    <div id="toastRegion" class="toast-region" aria-live="polite"></div>
+
+    <!-- Category Modal (Add / Edit) -->
+    <div id="categoryModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="categoryModalTitle">
+      <div class="modal-card modal-sm">
+        <div class="modal-header">
+          <h3 id="categoryModalTitle" class="modal-title">Add Category</h3>
+          <button type="button" class="modal-close" data-close-modal="categoryModal" aria-label="Close">&times;</button>
+        </div>
+        <form id="categoryForm" class="modal-body" autocomplete="off">
+          <div class="field">
+            <label for="categoryNameInput" class="label">Category Name <span class="req">*</span></label>
+            <input
+              id="categoryNameInput"
+              type="text"
+              class="input"
+              autocomplete="off"
+              placeholder="e.g. Social Media"
+              required
+            />
+          </div>
+
+          <div class="field">
+            <label for="categorySlugInput" class="label">Slug (JSON Filename)</label>
+            <input
+              id="categorySlugInput"
+              type="text"
+              class="input mono"
+              autocomplete="off"
+              placeholder="social-media"
+              required
+            />
+            <p class="field-hint">
+              JSON feed URL: <code id="categoryFilePreview"></code>
+            </p>
+          </div>
+
+          <p id="categoryFormError" class="form-error hidden"></p>
+
+          <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" data-close-modal="categoryModal">
+              Cancel
+            </button>
+            <button type="submit" class="btn btn-primary">Save Category</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Link Modal (Add New / Edit Link) - ONLY Name, Logo URL/Upload, Destination URL -->
+    <div id="linkModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="linkModalTitle">
+      <div class="modal-card modal-md">
+        <div class="modal-header">
+          <h3 id="linkModalTitle" class="modal-title">Add New Link</h3>
+          <button type="button" class="modal-close" data-close-modal="linkModal" aria-label="Close">&times;</button>
+        </div>
+        <form id="linkForm" class="modal-body" autocomplete="off">
+          <div class="field">
+            <label for="linkNameInput" class="label">1. Name <span class="req">*</span></label>
+            <input
+              id="linkNameInput"
+              type="text"
+              class="input"
+              autocomplete="off"
+              placeholder="e.g. Instagram"
+              required
+            />
+          </div>
+
+          <div class="field">
+            <label class="label">2. Logo URL or Logo Upload <span class="req">*</span></label>
+            <div class="logo-input-group">
+              <input
+                id="linkLogoInput"
+                type="text"
+                class="input"
+                autocomplete="off"
+                placeholder="https://example.com/logo.png"
+                required
+              />
+              <label class="btn btn-secondary file-btn">
+                Upload
+                <input
+                  id="linkLogoFileInput"
+                  type="file"
+                  accept=".png,.jpg,.jpeg,.webp,.svg,.gif,image/png,image/jpeg,image/webp,image/svg+xml,image/gif"
+                  hidden
+                />
+              </label>
+            </div>
+            <div id="linkLogoPreviewWrap" class="logo-preview-row hidden">
+              <img id="linkLogoPreviewImg" class="logo-preview-img" alt="Logo preview" />
+              <span id="linkLogoPreviewLabel" class="field-hint"></span>
+            </div>
+            <p class="field-hint">
+              Uploads save to <code>assets/logos/</code> and publish via raw GitHub URL (max 2 MB).
+            </p>
+          </div>
+
+          <div class="field">
+            <label for="linkUrlInput" class="label">3. Destination URL <span class="req">*</span></label>
+            <input
+              id="linkUrlInput"
+              type="text"
+              inputmode="url"
+              class="input"
+              autocomplete="off"
+              placeholder="https://instagram.com/example"
+              required
+            />
+          </div>
+
+          <p id="linkFormError" class="form-error hidden"></p>
+
+          <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" data-close-modal="linkModal">
+              Cancel
+            </button>
+            <button type="submit" class="btn btn-primary">Save Link</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Settings & GitHub Authentication Modal -->
+    <div id="settingsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle">
+      <div class="modal-card modal-md">
+        <div class="modal-header">
+          <h3 id="settingsModalTitle" class="modal-title">GitHub Settings</h3>
+          <button type="button" class="modal-close" data-close-modal="settingsModal" aria-label="Close">&times;</button>
+        </div>
+        <div class="modal-body">
+          <div class="connection-box">
+            <div class="connection-row">
+              <span class="label">1. Authentication Status</span>
+              <span id="authStatusBadge" class="badge badge-muted">Checking...</span>
+            </div>
+            <p id="authStatusDetail" class="field-hint"></p>
+            <div class="auth-actions-row">
+              <a id="oauthSignInLink" href="/api/auth/github" class="btn btn-primary hidden">
+                Sign in with GitHub (OAuth)
+              </a>
+              <button id="signOutBtn" type="button" class="btn btn-secondary hidden">
+                Sign Out
+              </button>
+            </div>
+          </div>
+
+          <form id="patAuthForm" class="pat-box">
+            <label for="patTokenInput" class="label">
+              Server-Side Token Auth (Local / Self-Hosted)
+            </label>
+            <div class="pat-row">
+              <input
+                id="patTokenInput"
+                type="password"
+                class="input"
+                autocomplete="off"
+                placeholder="ghp_... or github_pat_..."
+              />
+              <button type="submit" class="btn btn-secondary">Connect</button>
+            </div>
+            <p class="field-hint">
+              Encrypted inside an HTTP-only cookie on the server — never stored in frontend JS.
+            </p>
+          </form>
+
+          <form id="repoSettingsForm" class="repo-form" autocomplete="off">
+            <label class="label">2. GitHub Repository (Optional Auto-Pick After Login)</label>
+
+            <div id="repoPickerWrap" class="field hidden">
+              <label for="repoSelect" class="sub-label">Pick from your GitHub repositories</label>
+              <select id="repoSelect" class="input">
+                <option value="">-- Select a repository --</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <label for="repoUrlInput" class="sub-label">Or paste GitHub repository link / owner/repo</label>
+              <input
+                id="repoUrlInput"
+                type="text"
+                class="input mono"
+                autocomplete="off"
+                placeholder="https://github.com/username/central-links or username/central-links"
+              />
+              <p class="field-hint">
+                Cloned repos are auto-detected on login. Once signed in, click <strong>Push to GitHub</strong> directly.
+              </p>
+            </div>
+
+            <p id="settingsFormError" class="form-error hidden"></p>
+
+            <div class="modal-footer-between">
+              <div class="btn-group">
+                <button id="testRepoBtn" type="button" class="btn btn-secondary">
+                  Test Access
+                </button>
+                <button id="pullRepoBtn" type="button" class="btn btn-secondary">
+                  Pull from GitHub
+                </button>
+              </div>
+              <button type="submit" class="btn btn-primary">Save Repository</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+
+    <!-- Feed URL Modal -->
+    <div id="feedModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="feedModalTitle">
+      <div class="modal-card modal-md">
+        <div class="modal-header">
+          <h3 id="feedModalTitle" class="modal-title">Category JSON Feed</h3>
+          <button type="button" class="modal-close" data-close-modal="feedModal" aria-label="Close">&times;</button>
+        </div>
+        <div class="modal-body">
+          <div class="field">
+            <label class="label">Public Raw GitHub URL</label>
+            <div class="copy-row">
+              <code id="feedRawUrlText" class="code-box"></code>
+              <button id="copyFeedUrlBtn" type="button" class="btn btn-secondary">Copy</button>
+            </div>
+          </div>
+
+          <div class="field">
+            <label class="label">Fetch Snippet</label>
+            <pre id="feedSnippetCode" class="code-pre"></pre>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Confirm Action Modal -->
+    <div id="confirmModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="confirmModalTitle">
+      <div class="modal-card modal-sm">
+        <div class="modal-header">
+          <h3 id="confirmModalTitle" class="modal-title">Confirm</h3>
+          <button type="button" class="modal-close" data-close-modal="confirmModal" aria-label="Close">&times;</button>
+        </div>
+        <div class="modal-body">
+          <p id="confirmModalMessage" class="confirm-text"></p>
+          <div class="modal-footer">
+            <button id="confirmCancelBtn" type="button" class="btn btn-secondary">Cancel</button>
+            <button id="confirmOkBtn" type="button" class="btn btn-danger">Confirm</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="assets/js/app.js"></script>
+  </body>
+</html>
