@@ -396,6 +396,12 @@ describe("Server cryptography & atomic GitHub Git Data API publishing", () => {
           { status: 200 }
         );
       }
+      if (target.endsWith("/git/commits/remote-newer-sha")) {
+        return new Response(
+          JSON.stringify({ tree: { sha: "remote-tree-sha" } }),
+          { status: 200 }
+        );
+      }
       return new Response("Not found", { status: 404 });
     };
 
