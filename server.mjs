@@ -290,6 +290,7 @@ export function createCentralLinksServer(options = {}) {
 
   const disableMachineCredentials = Boolean(options.disableMachineCredentials);
   let cachedMachineAuth = null;
+  let inFlightMachineAuth = null;
 
   async function resolveAuthContext(req) {
     const session = getSession(req);
@@ -307,31 +308,41 @@ export function createCentralLinksServer(options = {}) {
 
     if (
       cachedMachineAuth &&
-      Date.now() - cachedMachineAuth.fetchedAt < 60_000
+      Date.now() - cachedMachineAuth.fetchedAt < 600_000
     ) {
       return cachedMachineAuth;
     }
 
-    const localCreds = await resolveLocalMachineGitHubToken();
-    if (!localCreds) {
-      return null;
+    if (inFlightMachineAuth) {
+      return inFlightMachineAuth;
     }
 
-    try {
-      const user = await verifyGitHubUser(localCreds.token);
-      if (!isAllowedGitHubUser(user.login)) {
+    inFlightMachineAuth = (async () => {
+      const localCreds = await resolveLocalMachineGitHubToken();
+      if (!localCreds) {
         return null;
       }
-      cachedMachineAuth = {
-        accessToken: localCreds.token,
-        user,
-        authMode: localCreds.source,
-        fetchedAt: Date.now(),
-      };
-      return cachedMachineAuth;
-    } catch {
-      return null;
-    }
+
+      try {
+        const user = await verifyGitHubUser(localCreds.token);
+        if (!isAllowedGitHubUser(user.login)) {
+          return null;
+        }
+        cachedMachineAuth = {
+          accessToken: localCreds.token,
+          user,
+          authMode: localCreds.source,
+          fetchedAt: Date.now(),
+        };
+        return cachedMachineAuth;
+      } catch {
+        return null;
+      } finally {
+        inFlightMachineAuth = null;
+      }
+    })();
+
+    return inFlightMachineAuth;
   }
 
   function getOAuthConfig(req) {
@@ -852,6 +863,12 @@ export function createCentralLinksServer(options = {}) {
     }
   });
 
+  server.warmAuthCache = () => {
+    if (!disableMachineCredentials) {
+      resolveAuthContext({ headers: {} }).catch(() => null);
+    }
+  };
+
   return server;
 }
 
@@ -861,5 +878,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {
   const server = createCentralLinksServer();
   server.listen(port, () => {
     console.log(`Central Links running at http://localhost:${port}`);
+    server.warmAuthCache();
   });
 }

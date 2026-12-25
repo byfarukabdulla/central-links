@@ -11,6 +11,7 @@ import {
 import {
   loadRepoConfigFromDb,
   loadWorkspaceMetaFromDb,
+  loadWorkspaceSnapshotFromDb,
   saveRepoConfigToDb,
   saveWorkspaceMetaToDb,
   saveWorkspaceSnapshotToDb,
@@ -772,16 +773,6 @@ async function moveLink(slug, fromIndex, toIndex) {
 }
 
 async function handlePushToGitHub() {
-  if (!state.auth.authenticated) {
-    showToast(
-      dom.toastRegion,
-      "Sign in to GitHub in Settings before pushing.",
-      "warn"
-    );
-    openSettingsModal();
-    return;
-  }
-
   // If user pasted a repo link in Settings without clicking Save Repository, parse it directly
   if ((!state.repoSettings.owner || !state.repoSettings.repo) && dom.repoUrlInput.value.trim()) {
     const parsedFromInput = parseGitHubRepoInput(dom.repoUrlInput.value);
@@ -921,6 +912,9 @@ function openSettingsModal() {
   }
   renderAuthSection();
   openModal("settingsModal");
+  if (state.auth.authenticated && state.writableRepos.length === 0) {
+    loadAuthenticatedRepos();
+  }
 }
 
 async function handlePullFromGitHub() {
@@ -978,72 +972,20 @@ function openFeedModal() {
   openModal("feedModal");
 }
 
-async function init() {
-  const urlParams = new URLSearchParams(window.location.search);
-  const authError = urlParams.get("auth_error");
-  if (authError) {
-    showErrorBanner(dom.errorBanner, authError);
-    window.history.replaceState({}, "", window.location.pathname);
-  }
-
-  // Restore saved repository & workspace metadata from IndexedDB first (fallback to localStorage)
-  let hasSavedRepoInDb = false;
-  try {
-    const [dbRepo, dbMeta] = await Promise.all([
-      loadRepoConfigFromDb(),
-      loadWorkspaceMetaFromDb(),
-    ]);
-    if (dbRepo && dbRepo.owner && dbRepo.repo) {
-      state.repoSettings = dbRepo;
-      hasSavedRepoInDb = true;
-    }
-    if (dbMeta) {
-      if (dbMeta.headCommitSha) state.headCommitSha = dbMeta.headCommitSha;
-      if (Array.isArray(dbMeta.deletedSlugs)) state.deletedSlugs = dbMeta.deletedSlugs;
-      if (typeof dbMeta.unpushedChanges === "boolean") {
-        state.unpushedChanges = dbMeta.unpushedChanges;
-      }
-    }
-  } catch {
-    // Ignore IndexedDB read errors
-  }
-
-  if (!hasSavedRepoInDb) {
-    try {
-      const rawMeta = localStorage.getItem(META_STORAGE_KEY);
-      if (rawMeta) {
-        const meta = JSON.parse(rawMeta);
-        if (meta?.repoSettings?.owner && meta?.repoSettings?.repo) {
-          state.repoSettings = meta.repoSettings;
-          hasSavedRepoInDb = true;
-        }
-        if (meta?.headCommitSha) state.headCommitSha = meta.headCommitSha;
-        if (Array.isArray(meta?.deletedSlugs)) state.deletedSlugs = meta.deletedSlugs;
-        if (typeof meta?.unpushedChanges === "boolean") {
-          state.unpushedChanges = meta.unpushedChanges;
-        }
-      }
-    } catch {
-      // Ignore storage errors
-    }
-  }
-
-  // Always load source of truth from local data/categories.json & data/categories/*.json
-  try {
-    const localData = await loadLocalWorkspaceData();
-    state.registry = localData.registry || { version: 1, categories: [] };
-    state.files = localData.files || {};
-    state.localSaveStatus = "saved";
-  } catch {
-    state.registry = { version: 1, categories: [] };
-    state.files = {};
-  }
-
+async function refreshAuthStatusInBackground() {
   try {
     state.auth = await fetchSessionStatus();
     if (state.auth.detectedOrigin) {
       state.detectedOrigin = state.auth.detectedOrigin;
+      if (
+        !dom.repoUrlInput.value &&
+        (!state.repoSettings.owner || !state.repoSettings.repo)
+      ) {
+        dom.repoUrlInput.value = `https://github.com/${state.detectedOrigin.owner}/${state.detectedOrigin.repo}`;
+      }
     }
+    renderHeader();
+    renderAuthSection();
   } catch {
     state.auth = {
       authenticated: false,
@@ -1052,20 +994,74 @@ async function init() {
       authMode: null,
     };
   }
+}
 
-  if (state.auth.authenticated) {
-    await loadAuthenticatedRepos();
+async function init() {
+  const urlParams = new URLSearchParams(window.location.search);
+  const authError = urlParams.get("auth_error");
+  if (authError) {
+    showErrorBanner(dom.errorBanner, authError);
+    window.history.replaceState({}, "", window.location.pathname);
   }
 
-  renderAll();
+  // Fast synchronous fallback from localStorage so first paint is instant
+  let hasSavedRepoInDb = false;
+  try {
+    const rawMeta = localStorage.getItem(META_STORAGE_KEY);
+    if (rawMeta) {
+      const meta = JSON.parse(rawMeta);
+      if (meta?.repoSettings?.owner && meta?.repoSettings?.repo) {
+        state.repoSettings = meta.repoSettings;
+        hasSavedRepoInDb = true;
+      }
+      if (meta?.headCommitSha) state.headCommitSha = meta.headCommitSha;
+      if (Array.isArray(meta?.deletedSlugs)) state.deletedSlugs = meta.deletedSlugs;
+      if (typeof meta?.unpushedChanges === "boolean") {
+        state.unpushedChanges = meta.unpushedChanges;
+      }
+    }
+  } catch {
+    // Ignore storage errors
+  }
 
-  // First-time open: prompt user to specify & save their GitHub repository in IndexedDB
-  if (!hasSavedRepoInDb) {
-    openSettingsModal();
-    if (!dom.repoUrlInput.value && state.detectedOrigin?.owner && state.detectedOrigin?.repo) {
-      dom.repoUrlInput.value = `https://github.com/${state.detectedOrigin.owner}/${state.detectedOrigin.repo}`;
+  // Load IndexedDB + local disk JSON in parallel (pure local, zero GitHub network latency)
+  const [dbRepo, dbMeta, dbSnapshot, localData] = await Promise.all([
+    loadRepoConfigFromDb().catch(() => null),
+    loadWorkspaceMetaFromDb().catch(() => null),
+    loadWorkspaceSnapshotFromDb().catch(() => null),
+    loadLocalWorkspaceData().catch(() => null),
+  ]);
+
+  if (dbRepo && dbRepo.owner && dbRepo.repo) {
+    state.repoSettings = dbRepo;
+    hasSavedRepoInDb = true;
+  }
+  if (dbMeta) {
+    if (dbMeta.headCommitSha) state.headCommitSha = dbMeta.headCommitSha;
+    if (Array.isArray(dbMeta.deletedSlugs)) state.deletedSlugs = dbMeta.deletedSlugs;
+    if (typeof dbMeta.unpushedChanges === "boolean") {
+      state.unpushedChanges = dbMeta.unpushedChanges;
     }
   }
+
+  if (localData && localData.registry) {
+    state.registry = localData.registry;
+    state.files = localData.files || {};
+    state.localSaveStatus = "saved";
+  } else if (dbSnapshot && dbSnapshot.registry) {
+    state.registry = dbSnapshot.registry;
+    state.files = dbSnapshot.files || {};
+  }
+
+  // Render immediately (in milliseconds) before any GitHub network calls
+  renderAll();
+
+  if (!hasSavedRepoInDb) {
+    openSettingsModal();
+  }
+
+  // Check GitHub CLI / OAuth status asynchronously in the background
+  refreshAuthStatusInBackground();
 }
 
 // Event Wiring & Keyboard Shortcuts
