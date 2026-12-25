@@ -1,11 +1,4 @@
 {
   "version": 1,
-  "categories": [
-    {
-      "id": "category-001",
-      "name": "weffwefwe",
-      "slug": "weffwefwe",
-      "file": "categories/weffwefwe.json"
-    }
-  ]
+  "categories": []
 }
