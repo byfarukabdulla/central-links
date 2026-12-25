@@ -1,6 +1,7 @@
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
+import { execFile, spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import {
   decryptJson,
@@ -9,6 +10,7 @@ import {
   timingSafeEqualStrings,
 } from "./lib/crypto.mjs";
 import {
+  buildRawUrl,
   GitHubSyncError,
   listWritableRepos,
   loadWorkspaceFromGitHub,
@@ -171,6 +173,99 @@ function detectLocalGitOrigin(rootDir) {
   return null;
 }
 
+function getGhCliToken() {
+  return new Promise((resolve) => {
+    execFile("gh", ["auth", "token"], { timeout: 3000 }, (err, stdout) => {
+      if (err) return resolve(null);
+      const token = String(stdout || "").trim();
+      resolve(token || null);
+    });
+  });
+}
+
+function getGitCredentialToken() {
+  return new Promise((resolve) => {
+    try {
+      const child = spawn("git", ["credential", "fill"], {
+        stdio: ["pipe", "pipe", "ignore"],
+      });
+      let out = "";
+      const timer = setTimeout(() => {
+        child.kill();
+        resolve(null);
+      }, 3000);
+      child.stdout.on("data", (chunk) => {
+        out += chunk.toString("utf8");
+      });
+      child.on("error", () => {
+        clearTimeout(timer);
+        resolve(null);
+      });
+      child.on("close", () => {
+        clearTimeout(timer);
+        const match = /^password=(.+)$/m.exec(out);
+        resolve(match ? match[1].trim() : null);
+      });
+      child.stdin.write("protocol=https\nhost=github.com\n\n");
+      child.stdin.end();
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+async function resolveLocalMachineGitHubToken() {
+  if (process.env.GITHUB_TOKEN?.trim()) {
+    return { token: process.env.GITHUB_TOKEN.trim(), source: "env" };
+  }
+  const ghToken = await getGhCliToken();
+  if (ghToken) {
+    return { token: ghToken, source: "gh-cli" };
+  }
+  const gitToken = await getGitCredentialToken();
+  if (gitToken) {
+    return { token: gitToken, source: "git-credential" };
+  }
+  return null;
+}
+
+async function pullPublicRawWorkspace(settings) {
+  const registryUrl = `${buildRawUrl(settings, "data/categories.json")}?t=${Date.now()}`;
+  const regRes = await fetch(registryUrl);
+  if (regRes.status === 404) {
+    return {
+      headCommitSha: null,
+      exists: false,
+      registry: { version: 1, categories: [] },
+      files: {},
+    };
+  }
+  if (!regRes.ok) {
+    throw new GitHubSyncError(
+      `Failed to fetch ${settings.owner}/${settings.repo} (${regRes.status}). Make sure the repository exists and is public (or sign in via gh CLI).`,
+      regRes.status
+    );
+  }
+  const registry = await regRes.json();
+  const categories = Array.isArray(registry.categories) ? registry.categories : [];
+  const files = {};
+  await Promise.all(
+    categories.map(async (cat) => {
+      const relPath = cat.file ? `data/${cat.file}` : `data/categories/${cat.slug}.json`;
+      const catRes = await fetch(`${buildRawUrl(settings, relPath)}?t=${Date.now()}`);
+      files[cat.slug] = catRes.ok
+        ? await catRes.json()
+        : { category: cat.name, slug: cat.slug, links: [] };
+    })
+  );
+  return {
+    headCommitSha: null,
+    exists: true,
+    registry,
+    files,
+  };
+}
+
 export function createCentralLinksServer(options = {}) {
   const rootDir = options.rootDir || __dirname;
   const sessionSecret =
@@ -191,6 +286,52 @@ export function createCentralLinksServer(options = {}) {
     if (!session.accessToken || !session.user?.login) return null;
     if (!isAllowedGitHubUser(session.user.login)) return null;
     return session;
+  }
+
+  const disableMachineCredentials = Boolean(options.disableMachineCredentials);
+  let cachedMachineAuth = null;
+
+  async function resolveAuthContext(req) {
+    const session = getSession(req);
+    if (session) {
+      return {
+        accessToken: session.accessToken,
+        user: session.user,
+        authMode: session.authMode,
+      };
+    }
+
+    if (disableMachineCredentials) {
+      return null;
+    }
+
+    if (
+      cachedMachineAuth &&
+      Date.now() - cachedMachineAuth.fetchedAt < 60_000
+    ) {
+      return cachedMachineAuth;
+    }
+
+    const localCreds = await resolveLocalMachineGitHubToken();
+    if (!localCreds) {
+      return null;
+    }
+
+    try {
+      const user = await verifyGitHubUser(localCreds.token);
+      if (!isAllowedGitHubUser(user.login)) {
+        return null;
+      }
+      cachedMachineAuth = {
+        accessToken: localCreds.token,
+        user,
+        authMode: localCreds.source,
+        fetchedAt: Date.now(),
+      };
+      return cachedMachineAuth;
+    } catch {
+      return null;
+    }
   }
 
   function getOAuthConfig(req) {
@@ -215,24 +356,26 @@ export function createCentralLinksServer(options = {}) {
     try {
       // --- Auth: Session Status ---
       if (req.method === "GET" && pathname === "/api/auth/session") {
-        const session = getSession(req);
+        const authCtx = await resolveAuthContext(req);
         const oauth = getOAuthConfig(req);
         return sendJson(res, 200, {
-          authenticated: Boolean(session),
-          authMode: session ? session.authMode : null,
-          user: session ? session.user : null,
+          authenticated: Boolean(authCtx),
+          authMode: authCtx ? authCtx.authMode : null,
+          user: authCtx ? authCtx.user : null,
           oauthConfigured: oauth.configured,
           detectedOrigin: detectLocalGitOrigin(rootDir),
         });
       }
 
-      // --- GitHub: List Writable Repositories for Logged-In User ---
+      // --- GitHub: List Writable Repositories ---
       if (req.method === "GET" && pathname === "/api/github/repos") {
-        const session = getSession(req);
-        if (!session) {
-          return sendJson(res, 401, { error: "Sign in to GitHub first." });
+        const authCtx = await resolveAuthContext(req);
+        if (!authCtx) {
+          return sendJson(res, 401, {
+            error: "No local GitHub credentials found. Sign in with 'gh auth login' or Git in your terminal.",
+          });
         }
-        const repos = await listWritableRepos(session.accessToken);
+        const repos = await listWritableRepos(authCtx.accessToken);
         return sendJson(res, 200, {
           repos,
           detectedOrigin: detectLocalGitOrigin(rootDir),
@@ -410,19 +553,36 @@ export function createCentralLinksServer(options = {}) {
 
       // --- GitHub: Test Connection & Branch ---
       if (req.method === "POST" && pathname === "/api/github/test") {
-        const session = getSession(req);
-        if (!session) {
-          return sendJson(res, 401, { error: "Sign in to GitHub first." });
-        }
-
         const body = await readJsonBody(req);
         const validated = validateRepoSettings(body);
         if (!validated.valid) {
           return sendJson(res, 400, { error: validated.error });
         }
 
+        const authCtx = await resolveAuthContext(req);
+        if (!authCtx) {
+          // Verify public repo availability via raw URL / public API
+          const publicCheck = await fetch(
+            `https://api.github.com/repos/${encodeURIComponent(validated.settings.owner)}/${encodeURIComponent(validated.settings.repo)}`,
+            { headers: { "User-Agent": "Central-Links-Admin" } }
+          );
+          if (!publicCheck.ok) {
+            return sendJson(res, 404, {
+              error: `Repository "${validated.settings.owner}/${validated.settings.repo}" not found. Also ensure GitHub CLI ('gh auth login') or Git credentials are available to push.`,
+            });
+          }
+          const repoData = await publicCheck.json();
+          return sendJson(res, 200, {
+            ok: true,
+            repo: {
+              fullName: repoData.full_name,
+              canPush: false,
+            },
+          });
+        }
+
         const meta = await verifyRepoAccess(
-          session.accessToken,
+          authCtx.accessToken,
           validated.settings
         );
         return sendJson(res, 200, { ok: true, repo: meta });
@@ -430,19 +590,20 @@ export function createCentralLinksServer(options = {}) {
 
       // --- GitHub: Load Existing Categories & Links ---
       if (req.method === "POST" && pathname === "/api/github/load") {
-        const session = getSession(req);
-        if (!session) {
-          return sendJson(res, 401, { error: "Sign in to GitHub first." });
-        }
-
         const body = await readJsonBody(req);
         const validated = validateRepoSettings(body);
         if (!validated.valid) {
           return sendJson(res, 400, { error: validated.error });
         }
 
+        const authCtx = await resolveAuthContext(req);
+        if (!authCtx) {
+          const publicData = await pullPublicRawWorkspace(validated.settings);
+          return sendJson(res, 200, publicData);
+        }
+
         const data = await loadWorkspaceFromGitHub(
-          session.accessToken,
+          authCtx.accessToken,
           validated.settings
         );
         return sendJson(res, 200, data);
@@ -450,9 +611,12 @@ export function createCentralLinksServer(options = {}) {
 
       // --- GitHub: Atomic Multi-File Push (Manual Trigger Only) ---
       if (req.method === "POST" && pathname === "/api/github/push") {
-        const session = getSession(req);
-        if (!session) {
-          return sendJson(res, 401, { error: "Sign in to GitHub first." });
+        const authCtx = await resolveAuthContext(req);
+        if (!authCtx) {
+          return sendJson(res, 401, {
+            error:
+              "GitHub push credentials not found on this machine. Run 'gh auth login' or sign in with Git in your terminal, then click Push to GitHub.",
+          });
         }
 
         const body = await readJsonBody(req);
@@ -509,7 +673,7 @@ export function createCentralLinksServer(options = {}) {
         }
 
         const result = await pushWorkspaceToGitHub({
-          accessToken: session.accessToken,
+          accessToken: authCtx.accessToken,
           settings: validated.settings,
           registry: body.registry,
           files: body.files,

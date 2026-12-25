@@ -177,8 +177,8 @@
                 <div class="about-step">
                   <span class="step-num">04</span>
                   <div>
-                    <strong>Sign In &amp; Push to GitHub</strong>
-                    <p>Open <strong>Settings</strong> and sign in with GitHub (OAuth or a Personal Access Token stored securely in an encrypted HTTP-only server cookie). If you cloned your repository—or pick one from the dropdown / paste any GitHub repo link—click <strong>Push to GitHub</strong> to commit all JSON files and logos in one atomic commit.</p>
+                    <strong>Connect Repository &amp; Push / Pull</strong>
+                    <p>Paste your GitHub repository link (for example <code>https://github.com/username/links</code>) in <strong>Settings</strong> and click <strong>Save Repository</strong> to store it in your browser&apos;s IndexedDB. Use <strong>Pull from GitHub</strong> anytime to sync down, or click <strong>Push to GitHub</strong> to commit all JSON files and logos using your machine&apos;s Git / GitHub CLI credentials.</p>
                   </div>
                 </div>
                 <div class="about-step">
@@ -344,21 +344,21 @@ data.links.forEach((link) =&gt; {
       </div>
     </div>
 
-    <!-- Settings & GitHub Authentication Modal -->
+    <!-- Settings & GitHub Repository Modal -->
     <div id="settingsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle">
       <div class="modal-card modal-md">
         <div class="modal-header">
-          <h3 id="settingsModalTitle" class="modal-title">GitHub Settings</h3>
+          <h3 id="settingsModalTitle" class="modal-title">GitHub Repository</h3>
           <button type="button" class="modal-close" data-close-modal="settingsModal" aria-label="Close">&times;</button>
         </div>
         <div class="modal-body">
-          <div class="connection-box">
+          <div id="authSectionBox" class="connection-box">
             <div class="connection-row">
-              <span class="label">1. Authentication Status</span>
+              <span class="label">GitHub Account</span>
               <span id="authStatusBadge" class="badge badge-muted">Checking...</span>
             </div>
             <p id="authStatusDetail" class="field-hint"></p>
-            <div class="auth-actions-row">
+            <div id="oauthActionsRow" class="auth-actions-row hidden">
               <a id="oauthSignInLink" href="/api/auth/github" class="btn btn-primary hidden">
                 Sign in with GitHub (OAuth)
               </a>
@@ -368,27 +368,8 @@ data.links.forEach((link) =&gt; {
             </div>
           </div>
 
-          <form id="patAuthForm" class="pat-box">
-            <label for="patTokenInput" class="label">
-              Server-Side Token Auth (Local / Self-Hosted)
-            </label>
-            <div class="pat-row">
-              <input
-                id="patTokenInput"
-                type="password"
-                class="input"
-                autocomplete="off"
-                placeholder="ghp_... or github_pat_..."
-              />
-              <button type="submit" class="btn btn-secondary">Connect</button>
-            </div>
-            <p class="field-hint">
-              Encrypted inside an HTTP-only cookie on the server — never stored in frontend JS.
-            </p>
-          </form>
-
           <form id="repoSettingsForm" class="repo-form" autocomplete="off">
-            <label class="label">2. GitHub Repository (Optional Auto-Pick After Login)</label>
+            <label class="label">Which GitHub Repository?</label>
 
             <div id="repoPickerWrap" class="field hidden">
               <label for="repoSelect" class="sub-label">Pick from your GitHub repositories</label>
@@ -398,16 +379,16 @@ data.links.forEach((link) =&gt; {
             </div>
 
             <div class="field">
-              <label for="repoUrlInput" class="sub-label">Or paste GitHub repository link / owner/repo</label>
+              <label for="repoUrlInput" class="sub-label">GitHub Repository URL or owner/repo</label>
               <input
                 id="repoUrlInput"
                 type="text"
                 class="input mono"
                 autocomplete="off"
-                placeholder="https://github.com/username/central-links or username/central-links"
+                placeholder="https://github.com/username/links"
               />
               <p class="field-hint">
-                Cloned repos are auto-detected on login. Once signed in, click <strong>Push to GitHub</strong> directly.
+                Saved in your browser&apos;s local IndexedDB. Pull fetches from this repo; Push commits changes directly to it.
               </p>
             </div>
 

@@ -445,6 +445,7 @@ describe("Local HTTP server integration", () => {
     const server = createCentralLinksServer({
       rootDir: tmpRoot,
       sessionSecret: "integration-test-secret-32-chars",
+      disableMachineCredentials: true,
     });
 
     await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));

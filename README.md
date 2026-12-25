@@ -138,21 +138,15 @@ cp .env.example .env.local
 
 ---
 
-## GitHub Authentication
+## GitHub Repository Setup & Authentication
 
-Open **Settings** in the top bar to connect your GitHub account using either method:
+When you first open **Central Links**, it prompts you for your target GitHub repository (for example `https://github.com/username/links`) and saves it in your browser's local **IndexedDB** (`central_links_db`):
 
-1. **Server-Side Personal Access Token (Fastest Local Setup)**
-   - Generate a GitHub Personal Access Token (fine-grained token with **Contents: Read and write** on your target repo, or classic `repo` scope).
-   - Paste it into **Server-Side Token Auth** and click **Connect**.
-   - `server.mjs` verifies the user via `GET https://api.github.com/user` and stores the token exclusively inside an AES-256-GCM encrypted `HttpOnly` cookie (`cl_session`). It is never written to `localStorage` or frontend JS.
-
-2. **GitHub OAuth (Recommended for Hosted Deployments)**
-   - Register a GitHub OAuth App in **GitHub Settings → Developer settings → OAuth Apps** with callback URL `http://localhost:3000/api/auth/callback`.
-   - Add `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, and `SESSION_SECRET` to `.env.local` and restart `node server.mjs`.
-   - Click **Sign in with GitHub (OAuth)** in **Settings**.
-
-Then enter your **Owner**, **Repository**, and **Branch** (`main`), click **Test Access** to verify write permissions, or **Pull from GitHub** to load an existing repository state.
+1. **Enter or Pick Your Repository**: Paste any GitHub repository URL (`https://github.com/owner/repo`) or `owner/repo` shorthand in **Settings** and click **Save Repository**.
+2. **Pull from GitHub**: Click **Pull from GitHub** to fetch `data/categories.json` and category files directly from that repository (works on any public repository even without login, or private repos when signed in).
+3. **Push to GitHub (Zero Token Input Needed Locally)**:
+   - On your local machine, `server.mjs` automatically uses your existing **GitHub CLI (`gh auth login`)** or **Git Credential Manager** session strictly on the server—no manual token pasting in the UI.
+   - For hosted multi-user deployments, configure `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, and `SESSION_SECRET` in `.env.local` to enable **Sign in with GitHub (OAuth)** inside **Settings**.
 
 ---
 

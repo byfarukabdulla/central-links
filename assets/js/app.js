@@ -1,5 +1,4 @@
 import {
-  connectWithPat,
   fetchSessionStatus,
   fetchWritableRepos,
   loadFromGitHub,
@@ -9,6 +8,13 @@ import {
   saveLocalWorkspaceData,
   testGitHubConnection,
 } from "./api.js";
+import {
+  loadRepoConfigFromDb,
+  loadWorkspaceMetaFromDb,
+  saveRepoConfigToDb,
+  saveWorkspaceMetaToDb,
+  saveWorkspaceSnapshotToDb,
+} from "./db.js";
 import {
   closeModal,
   openModal,
@@ -101,10 +107,9 @@ const dom = {
   // Settings modal
   authStatusBadge: document.getElementById("authStatusBadge"),
   authStatusDetail: document.getElementById("authStatusDetail"),
+  oauthActionsRow: document.getElementById("oauthActionsRow"),
   oauthSignInLink: document.getElementById("oauthSignInLink"),
   signOutBtn: document.getElementById("signOutBtn"),
-  patAuthForm: document.getElementById("patAuthForm"),
-  patTokenInput: document.getElementById("patTokenInput"),
   repoSettingsForm: document.getElementById("repoSettingsForm"),
   repoPickerWrap: document.getElementById("repoPickerWrap"),
   repoSelect: document.getElementById("repoSelect"),
@@ -146,6 +151,16 @@ function resolveLogoPreviewSrc(logoValue) {
 }
 
 function saveMetaToStorage() {
+  saveRepoConfigToDb(state.repoSettings);
+  saveWorkspaceMetaToDb({
+    headCommitSha: state.headCommitSha,
+    deletedSlugs: state.deletedSlugs,
+    unpushedChanges: state.unpushedChanges,
+  });
+  saveWorkspaceSnapshotToDb({
+    registry: state.registry,
+    files: state.files,
+  });
   try {
     localStorage.setItem(
       META_STORAGE_KEY,
@@ -232,25 +247,30 @@ function renderHeader() {
 
 function renderAuthSection() {
   const { authenticated, user, oauthConfigured, authMode } = state.auth;
+  const showOauthRow = oauthConfigured && (!authenticated || authMode === "oauth");
+  dom.oauthActionsRow.classList.toggle("hidden", !showOauthRow);
   dom.oauthSignInLink.classList.toggle(
     "hidden",
     authenticated || !oauthConfigured
   );
-  dom.signOutBtn.classList.toggle("hidden", !authenticated);
+  dom.signOutBtn.classList.toggle(
+    "hidden",
+    !authenticated || authMode !== "oauth"
+  );
 
   if (authenticated && user) {
     dom.authStatusBadge.className = "badge badge-ok";
     dom.authStatusBadge.textContent = `Connected (@${user.login})`;
     dom.authStatusDetail.textContent =
       authMode === "oauth"
-        ? "Authenticated via GitHub OAuth (encrypted HTTP-only server cookie)."
-        : "Authenticated via server-stored token (encrypted HTTP-only cookie).";
+        ? "Authenticated via GitHub OAuth."
+        : "Using local Git / GitHub CLI credentials on your machine.";
   } else {
     dom.authStatusBadge.className = "badge badge-muted";
-    dom.authStatusBadge.textContent = "Not authenticated";
+    dom.authStatusBadge.textContent = "Local Git / Public Pull";
     dom.authStatusDetail.textContent = oauthConfigured
-      ? "Sign in with GitHub OAuth or connect a Personal Access Token on the server."
-      : "Connect a GitHub Personal Access Token (stored strictly on the server).";
+      ? "Sign in with GitHub OAuth or use local Git / GitHub CLI credentials."
+      : "Pull works for any public repo. Push uses your machine's Git / GitHub CLI session (run 'gh auth login' in terminal if needed).";
   }
 
   renderRepoPicker();
@@ -298,40 +318,8 @@ async function loadAuthenticatedRepos() {
       state.detectedOrigin = data.detectedOrigin;
     }
 
-    // Auto-select repository if none configured yet so authenticated Push works immediately
-    if (!state.repoSettings.owner || !state.repoSettings.repo) {
-      const originMatch = state.detectedOrigin
-        ? state.writableRepos.find(
-            (r) =>
-              r.owner.toLowerCase() === state.detectedOrigin.owner.toLowerCase() &&
-              r.repo.toLowerCase() === state.detectedOrigin.repo.toLowerCase()
-          )
-        : null;
-
-      const centralLinksMatch = state.writableRepos.find(
-        (r) => r.repo.toLowerCase() === "central-links"
-      );
-
-      const autoPicked =
-        originMatch ||
-        centralLinksMatch ||
-        (state.writableRepos.length === 1 ? state.writableRepos[0] : null);
-
-      if (autoPicked) {
-        state.repoSettings = {
-          owner: autoPicked.owner,
-          repo: autoPicked.repo,
-          branch: autoPicked.defaultBranch || "main",
-        };
-        saveMetaToStorage();
-      }
-    }
-
     renderHeader();
     renderRepoPicker();
-    if (state.repoSettings.owner && state.repoSettings.repo && !dom.repoUrlInput.value) {
-      dom.repoUrlInput.value = `https://github.com/${state.repoSettings.owner}/${state.repoSettings.repo}`;
-    }
   } catch {
     // Non-fatal: user can still paste any repo URL manually
   }
@@ -998,20 +986,46 @@ async function init() {
     window.history.replaceState({}, "", window.location.pathname);
   }
 
-  // Restore non-secret repository settings & unpushed metadata
+  // Restore saved repository & workspace metadata from IndexedDB first (fallback to localStorage)
+  let hasSavedRepoInDb = false;
   try {
-    const rawMeta = localStorage.getItem(META_STORAGE_KEY);
-    if (rawMeta) {
-      const meta = JSON.parse(rawMeta);
-      if (meta?.repoSettings) state.repoSettings = meta.repoSettings;
-      if (meta?.headCommitSha) state.headCommitSha = meta.headCommitSha;
-      if (Array.isArray(meta?.deletedSlugs)) state.deletedSlugs = meta.deletedSlugs;
-      if (typeof meta?.unpushedChanges === "boolean") {
-        state.unpushedChanges = meta.unpushedChanges;
+    const [dbRepo, dbMeta] = await Promise.all([
+      loadRepoConfigFromDb(),
+      loadWorkspaceMetaFromDb(),
+    ]);
+    if (dbRepo && dbRepo.owner && dbRepo.repo) {
+      state.repoSettings = dbRepo;
+      hasSavedRepoInDb = true;
+    }
+    if (dbMeta) {
+      if (dbMeta.headCommitSha) state.headCommitSha = dbMeta.headCommitSha;
+      if (Array.isArray(dbMeta.deletedSlugs)) state.deletedSlugs = dbMeta.deletedSlugs;
+      if (typeof dbMeta.unpushedChanges === "boolean") {
+        state.unpushedChanges = dbMeta.unpushedChanges;
       }
     }
   } catch {
-    // Ignore storage errors
+    // Ignore IndexedDB read errors
+  }
+
+  if (!hasSavedRepoInDb) {
+    try {
+      const rawMeta = localStorage.getItem(META_STORAGE_KEY);
+      if (rawMeta) {
+        const meta = JSON.parse(rawMeta);
+        if (meta?.repoSettings?.owner && meta?.repoSettings?.repo) {
+          state.repoSettings = meta.repoSettings;
+          hasSavedRepoInDb = true;
+        }
+        if (meta?.headCommitSha) state.headCommitSha = meta.headCommitSha;
+        if (Array.isArray(meta?.deletedSlugs)) state.deletedSlugs = meta.deletedSlugs;
+        if (typeof meta?.unpushedChanges === "boolean") {
+          state.unpushedChanges = meta.unpushedChanges;
+        }
+      }
+    } catch {
+      // Ignore storage errors
+    }
   }
 
   // Always load source of truth from local data/categories.json & data/categories/*.json
@@ -1029,10 +1043,6 @@ async function init() {
     state.auth = await fetchSessionStatus();
     if (state.auth.detectedOrigin) {
       state.detectedOrigin = state.auth.detectedOrigin;
-      if (!state.repoSettings.owner || !state.repoSettings.repo) {
-        state.repoSettings = state.auth.detectedOrigin;
-        saveMetaToStorage();
-      }
     }
   } catch {
     state.auth = {
@@ -1048,6 +1058,14 @@ async function init() {
   }
 
   renderAll();
+
+  // First-time open: prompt user to specify & save their GitHub repository in IndexedDB
+  if (!hasSavedRepoInDb) {
+    openSettingsModal();
+    if (!dom.repoUrlInput.value && state.detectedOrigin?.owner && state.detectedOrigin?.repo) {
+      dom.repoUrlInput.value = `https://github.com/${state.detectedOrigin.owner}/${state.detectedOrigin.repo}`;
+    }
+  }
 }
 
 // Event Wiring & Keyboard Shortcuts
@@ -1201,29 +1219,6 @@ dom.linkUrlInput.addEventListener("blur", () => {
 });
 dom.linkLogoFileInput.addEventListener("change", handleLogoFileSelected);
 dom.linkForm.addEventListener("submit", handleLinkSubmit);
-
-dom.patAuthForm.addEventListener("submit", async (e) => {
-  e.preventDefault();
-  dom.settingsFormError.classList.add("hidden");
-  const token = dom.patTokenInput.value.trim();
-  if (!token) return;
-  try {
-    const res = await connectWithPat(token);
-    dom.patTokenInput.value = "";
-    state.auth = {
-      authenticated: true,
-      user: res.user,
-      authMode: res.authMode,
-      oauthConfigured: state.auth.oauthConfigured,
-    };
-    await loadAuthenticatedRepos();
-    renderAll();
-    showToast(dom.toastRegion, `Signed in as @${res.user.login}.`, "ok");
-  } catch (err) {
-    dom.settingsFormError.textContent = err.message;
-    dom.settingsFormError.classList.remove("hidden");
-  }
-});
 
 dom.signOutBtn.addEventListener("click", async () => {
   await logoutSession();

@@ -25,13 +25,6 @@ export function fetchWritableRepos() {
   return requestJson("/api/github/repos");
 }
 
-export function connectWithPat(token) {
-  return requestJson("/api/auth/pat", {
-    method: "POST",
-    body: JSON.stringify({ token }),
-  });
-}
-
 export function logoutSession() {
   return requestJson("/api/auth/logout", { method: "POST" });
 }
